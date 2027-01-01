@@ -9,12 +9,13 @@ const clean=r=>Object.fromEntries(FIELDS.filter(k=>k in r&&/^[\w.\-]{0,40}$/.tes
 export default async req=>{
  const s=getStore({name:'tracker',consistency:'strong'});
  const users=await s.get('users',{type:'json'})||[];
- const k=h(req.headers.get('x-key')||''),master=k===MASTER,me=users.find(u=>u.hash===k);
+ const k=h(req.headers.get('x-key')||''),master=k===(await s.get('master')||MASTER),me=users.find(u=>u.hash===k);
  if(!master&&!me)return new Response('no',{status:401});
  const list=a=>a.map(({id,fia})=>({id,fia}));
  if(new URL(req.url).searchParams.has('users')){
   if(!master||req.method!=='POST')return new Response('no',{status:403});
-  const {add,del}=await req.json();
+  const {add,del,pass}=await req.json();
+  if(pass){if(!/^[0-9a-f]{64}$/.test(pass))return new Response('bad',{status:400});await s.set('master',h(pass));return Response.json(list(users))}
   let next=users.filter(u=>u.id!==(add?add.id:del));
   if(add)next.push({id:add.id,fia:add.fia,hash:h(add.key)});
   await s.setJSON('users',next);
@@ -41,4 +42,3 @@ export default async req=>{
  await s.setJSON('state',{rev:cur.rev+1,state});
  return Response.json({rev:cur.rev+1});
 };
-
